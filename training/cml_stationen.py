@@ -14,6 +14,7 @@ Weg (wie im Notebook get_gera_wind.ipynb):
   -> stationen/cml_stationen.csv (im Repo, liest der Logger), data/cml/stationen_roh.csv (alle gefundenen)
 """
 import argparse, json, os, re, sys, time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urljoin
 
 import numpy as np
@@ -34,17 +35,15 @@ GEO_CACHE = os.path.join(ROOT, "data", "cml", "geocode.json")
 
 
 def get(url, **kw):
-    for i in range(3):
+    for i in range(2):
         try:
-            r = S.get(url, timeout=25, **kw)
+            r = S.get(url, timeout=kw.pop("timeout", 15), **kw)
             if r.status_code == 200:
                 r.encoding = r.encoding or "latin-1"
                 return r
-            if r.status_code == 404:
-                return None
+            return None                                   # 403/404/500: nicht nochmal versuchen
         except requests.RequestException:
-            pass
-        time.sleep(2 * (i + 1))
+            time.sleep(2 * (i + 1))
     return None
 
 
@@ -53,7 +52,11 @@ def links(url):
     if r is None:
         return []
     soup = BeautifulSoup(r.text, "html.parser")
-    return [(a.get_text(" ", strip=True), urljoin(r.url, a["href"])) for a in soup.find_all("a", href=True)]
+    out = []
+    for a in soup.find_all("a", href=True):
+        t = " ".join([a.get_text(" ", strip=True), a.get("title", "")] + [i.get("alt", "") for i in a.find_all("img")]).strip()
+        out.append((t, urljoin(r.url, a["href"])))
+    return out
 
 
 def provinzen(wanted):
@@ -64,6 +67,23 @@ def provinzen(wanted):
                 out[w] = href
     if "Como" in wanted and "Como" not in out:                                   # bekannt aus dem Notebook
         out["Como"] = BASE + "content.asp?Catid=273&ContentType=Stazioni"
+    fehlt = [w for w in wanted if w not in out]
+    if fehlt:                                       # Link ohne Text (Karte/Bild): jede Kategorie öffnen und Titel lesen
+        cats = sorted({h for _, h in links(LOMBARDIA) if re.search(r"Catid=\d+", h, re.I)} - set(out.values()))
+        with ThreadPoolExecutor(8) as ex:
+            seiten = list(ex.map(get, cats))
+        for h, r in zip(cats, seiten):
+            if r is None:
+                continue
+            soup = BeautifulSoup(r.text, "html.parser")
+            kopf = " ".join([soup.title.get_text() if soup.title else ""] +
+                            [x.get_text(" ", strip=True) for x in soup.find_all(["h1", "h2", "h3", "b", "strong"])[:15]])
+            for w in fehlt:
+                if w not in out and re.search(rf"\b{w}\b", kopf, re.I):
+                    out[w] = h
+        if [w for w in wanted if w not in out]:
+            print("nicht gefunden:", [w for w in wanted if w not in out], "– Kategorien auf der Lombardei-Seite:",
+                  [(t[:30], h) for t, h in links(LOMBARDIA) if "Catid=" in h][:60])
     return out
 
 
@@ -90,13 +110,13 @@ def realtime_url(key):
     kand = []
     for o in ordner:
         kand += [o + "public/realtime.txt", o + "realtime.txt"]
-    for prov in ("Como", "Lecco", "Sondrio", "Milano", "Bergamo", "Varese"):        # Notlösung, falls kein Bild-Pfad
+    for prov in ("Como", "Lecco", "Sondrio"):        # Notlösung, falls kein Bild-Pfad
         kand.append(f"http://rete.centrometeolombardo.com/{prov}/{key}/public/realtime.txt")
     for u in dict.fromkeys(kand):
         x = get(u)
         if x is not None and re.match(r"\s*\d{2}/\d{2}/\d{2}", x.text):
             return u, text
-    return None, text
+    return None, text + "\nORDNER: " + " ".join(ordner)
 
 
 def steckbrief(key, html=None):
@@ -160,43 +180,62 @@ def km_zum_see(lat, lon):
     return float(min(SA._proj(px, py, line)[0][0] for line in SA.ARME.values()))
 
 
+def pruefe(rec):
+    key = station_key(rec["seite"])
+    rec["key"] = key
+    if not key:
+        return rec
+    rec.update(steckbrief(key))
+    rt, seite = realtime_url(key)
+    rec["realtime"] = rt
+    if not rt:
+        m = re.search(r"ORDNER: (.*)", seite)
+        rec["ordner"] = m.group(1) if m else ""
+        return rec
+    try:
+        p = C.parse(get(rt).text)
+        q, abw = C.vergleich(p, C.seite_werte(seite))
+        rec.update(zeilen=p["zeilen"], letzte_zeit=p["zeit_lokal"], wind_10min_kn=p["wind_10min_kn"], dir=p["dir"],
+                   passt=None if q is None else round(q, 2), abweichungen="; ".join(abw),
+                   format="cml43" if q is None or q >= 0.7 else "pruefen")
+    except Exception as e:
+        rec.update(format="unbekannt", fehler=str(e)[:200])
+    return rec
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--provinzen", default="Como,Lecco,Sondrio")
-    ap.add_argument("--max-km", type=float, default=6.0, help="höchstens so weit von der See-Mittellinie (Gemeinde)")
-    ap.add_argument("--alle", action="store_true", help="auch Stationen ohne Windmessung / ohne Lage behalten")
+    ap.add_argument("--max-km", type=float, default=6.0, help="höchstens so weit von der See-Mittellinie (Ort)")
+    ap.add_argument("--alle", action="store_true", help="auch Stationen ohne Windmessung / weiter weg behalten")
+    ap.add_argument("--jobs", type=int, default=8)
     a = ap.parse_args()
     prov = provinzen([p.strip() for p in a.provinzen.split(",")])
-    print("Provinzen:", prov)
+    print("Provinzen:", prov, flush=True)
     rows = []
     for pname, purl in prov.items():
         st = stationsliste(purl)
         print(f"{pname}: {len(st)} Stationen", flush=True)
-        for name, url in st:
-            key = station_key(url)
-            rec = dict(name=name, provinz_liste=pname, seite=url, key=key)
-            if key:
-                rec.update(steckbrief(key))
-                rt, seite = realtime_url(key)
-                rec["realtime"] = rt
-                if rt:
-                    try:
-                        p = C.parse(get(rt).text)
-                        q, abw = C.vergleich(p, C.seite_werte(seite))
-                        rec.update(zeilen=p["zeilen"], letzte_zeit=p["zeit_lokal"], wind_10min_kn=p["wind_10min_kn"],
-                                   dir=p["dir"], passt=None if q is None else round(q, 2), abweichungen="; ".join(abw),
-                                   format="cml43" if q is None or q >= 0.7 else "pruefen")
-                    except Exception as e:
-                        rec.update(format="unbekannt", fehler=str(e)[:200])
-            ll = geocode(rec.get("comune") or re.sub(r" loc\..*| fraz\..*", "", name), rec.get("provinz") or pname)
-            rec["lat"], rec["lon"] = (ll or (None, None))
-            rec["km_see"] = round(km_zum_see(rec["lat"], rec["lon"]), 1) if ll else np.nan
-            rows.append(rec)
-            print(f"  {name:32} {key or '–':22} {rec.get('format', 'keine Datei'):10} {rec.get('km_see', '')} km  "
-                  f"{rec.get('wind_10min_kn', '')} kn", flush=True)
+        rows += [dict(name=n, provinz_liste=pname, seite=u) for n, u in st]
+    # 1. Lage aus dem Ortsnamen (Nominatim, 1/s, gespeichert in data/cml/geocode.json -> ab dem 2. Lauf sofort)
+    for r in rows:
+        ort = re.split(r" loc\.| fraz\.| - |\(|,", r["name"], flags=re.I)[0].strip()
+        ll = geocode(ort, r["provinz_liste"])
+        r["lat"], r["lon"] = ll or (None, None)
+        r["km_see"] = round(km_zum_see(*ll), 1) if ll else np.nan
+    nah = [r for r in rows if a.alle or not (r["km_see"] > a.max_km)]          # ohne Lage: trotzdem prüfen
+    print(f"{len(nah)} von {len(rows)} Stationen bis {a.max_km} km vom See -> Dateien suchen", flush=True)
+    # 2. Live-Datei suchen und prüfen, parallel
+    with ThreadPoolExecutor(a.jobs) as ex:
+        for rec in ex.map(pruefe, nah):
+            print(f"  {rec['name']:34} {rec.get('key') or '–':22} {rec.get('format', 'keine Datei'):11} "
+                  f"{rec['km_see']} km  {rec.get('wind_10min_kn', '')}", flush=True)
     R = pd.DataFrame(rows)
     os.makedirs(os.path.join(ROOT, "data", "cml"), exist_ok=True)
     R.to_csv(os.path.join(ROOT, "data", "cml", "stationen_roh.csv"), index=False)
+    for c in ("realtime", "format", "anemometer"):
+        if c not in R:
+            R[c] = None
     sel = R[R.realtime.notna() & R.format.isin(["cml43", "pruefen"])]
     if not a.alle:
         sel = sel[(sel.km_see <= a.max_km) & sel.anemometer.fillna(True).astype(bool)]
@@ -204,6 +243,9 @@ def main():
             "format", "passt", "realtime", "seite"]
     os.makedirs(os.path.join(ROOT, "stationen"), exist_ok=True)
     sel.reindex(columns=cols).sort_values("km_see").to_csv(os.path.join(ROOT, "stationen", "cml_stationen.csv"), index=False)
+    ohne = R[R.key.notna() & R.realtime.isna()]
+    if len(ohne):
+        print("ohne Datei (Ordner aus der Live-Seite):", "; ".join(f"{k} [{o}]" for k, o in zip(ohne.key, ohne.get("ordner", ""))))
     print(f"\n{len(R)} Stationen gefunden, {R.realtime.notna().sum()} mit realtime.txt, {len(sel)} am See -> stationen/cml_stationen.csv")
     if (sel.format == "pruefen").any():
         print("Zuordnung prüfen (Werte passen nicht zur Stationsseite):", ", ".join(sel[sel.format == "pruefen"].name))
