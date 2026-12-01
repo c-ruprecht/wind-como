@@ -75,7 +75,10 @@ class Ziel:
         from huggingface_hub import HfApi
         self.api = HfApi(token=os.environ["HF_TOKEN"])
         self.repo = os.environ.get("HF_REPO") or f"{self.api.whoami()['name']}/como-wetterstationen"
-        self.api.create_repo(self.repo, repo_type="dataset", private=True, exist_ok=True)
+        try:                                 # Token nur für dieses Repo darf keine Repos anlegen -> dann muss es schon existieren
+            self.api.create_repo(self.repo, repo_type="dataset", private=True, exist_ok=True)
+        except Exception as e:
+            print("create_repo übersprungen:", str(e)[:120], flush=True)
 
     def lesen(self, pfad):
         if self.lokal:
