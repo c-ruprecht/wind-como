@@ -22,6 +22,7 @@ import requests
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "training"))
 import cml_lesen as C  # noqa: E402
+import cml_bild as CB  # noqa: E402
 
 LISTE = os.path.join(ROOT, "stationen", "cml_stationen.csv")
 NOTFALL = pd.DataFrame([dict(key="geralario", name="Gera Lario", realtime="http://rete.centrometeolombardo.com/Como/geralario/public/realtime.txt")])
@@ -50,6 +51,14 @@ def abruf(row):
             txt = re.sub(r"<[^>]+>", "\n", txt).replace("&deg;", "°").replace("&nbsp;", " ").replace("&#39;", "'")
             p = C.parse_seite(txt)
             roh = ""                                       # Seitentext nicht speichern (groß, alles steht in den Spalten)
+            u = CB.bild_url(r.text)                        # aktuelle Werte + Windrichtung stehen nur im Wertebild
+            if u:
+                try:
+                    b = CB.lesen(requests.get(u, timeout=20, headers=UA).content)
+                    roh = b.pop("bild_roh")
+                    p.update({k: v for k, v in b.items() if v is not None})
+                except Exception as e:
+                    roh = f"bild: {str(e)[:60]}"
         else:
             p = C.parse(r.text)
             roh = "|".join(C.zeilen(r.text)).strip("|")
