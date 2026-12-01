@@ -68,22 +68,25 @@ def provinzen(wanted):
     if "Como" in wanted and "Como" not in out:                                   # bekannt aus dem Notebook
         out["Como"] = BASE + "content.asp?Catid=273&ContentType=Stazioni"
     fehlt = [w for w in wanted if w not in out]
-    if fehlt:                                       # Link ohne Text (Karte/Bild): jede Kategorie öffnen und Titel lesen
-        cats = sorted({h for _, h in links(LOMBARDIA) if re.search(r"Catid=\d+", h, re.I)} - set(out.values()))
-        with ThreadPoolExecutor(8) as ex:
+    if fehlt:                     # die Lombardei-Seite verlinkt die Provinzen nicht -> Kategorie-Nummern um Como (273) durchprobieren
+        cats = [BASE + f"content.asp?Catid={i}&ContentType=Stazioni" for i in range(250, 330) if i not in (271, 273)]
+        with ThreadPoolExecutor(12) as ex:
             seiten = list(ex.map(get, cats))
         for h, r in zip(cats, seiten):
-            if r is None:
+            if r is None or not re.search(r"contentid=\d+", r.text, re.I):
                 continue
             soup = BeautifulSoup(r.text, "html.parser")
             kopf = " ".join([soup.title.get_text() if soup.title else ""] +
-                            [x.get_text(" ", strip=True) for x in soup.find_all(["h1", "h2", "h3", "b", "strong"])[:15]])
+                            [x.get_text(" ", strip=True) for x in soup.find_all(["h1", "h2", "h3", "td"], class_=True)[:40]])
+            namen = " ".join(a.get_text(" ", strip=True) for a in soup.find_all("a", href=re.compile("contentid", re.I)))
             for w in fehlt:
-                if w not in out and re.search(rf"\b{w}\b", kopf, re.I):
+                kurz = {"Lecco": "LC", "Sondrio": "SO", "Como": "CO"}.get(w, w[:2].upper())
+                if w not in out and (re.search(rf"prov(?:incia|\.)? (?:di )?{w}\b", kopf + " " + r.text[:20000], re.I)
+                                     or namen.count(f"({kurz})") >= 3):
                     out[w] = h
+                    print(f"  {w}: {h}", flush=True)
         if [w for w in wanted if w not in out]:
-            print("nicht gefunden:", [w for w in wanted if w not in out], "– Kategorien auf der Lombardei-Seite:",
-                  [(t[:30], h) for t, h in links(LOMBARDIA) if "Catid=" in h][:60])
+            print("nicht gefunden:", [w for w in wanted if w not in out], "– bitte die Adresse der Provinzseite schicken")
     return out
 
 
