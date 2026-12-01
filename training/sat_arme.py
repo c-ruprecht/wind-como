@@ -44,6 +44,8 @@ def szenen():
 
 def klassen(sc):
     T = B.tage()
+    if T is None:                                              # tage() schreibt results/breva_tage.csv
+        T = pd.read_csv(os.path.join(ROOT, "results", "breva_tage.csv"), index_col=0, parse_dates=True)
     T.index = pd.to_datetime(T.index)
     if T.index.tz is not None:
         T.index = T.index.tz_localize(None)
