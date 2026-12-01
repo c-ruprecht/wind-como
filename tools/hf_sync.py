@@ -63,10 +63,17 @@ def main():
         sys.exit("Dataset fehlt: --repo <name>/como-wetterstationen oder HF_REPO")
     from huggingface_hub import HfApi
     api = HfApi(token=os.environ.get("HF_TOKEN"))
-    api.upload_large_folder(repo_id=a.repo, repo_type="dataset", folder_path=ROOT,
-                            allow_patterns=[o.rstrip("/") + "/**" for o in a.ordner],
-                            ignore_patterns=WEG + [g.rsplit(" (", 1)[0] for g in gesperrt] + ["**/" + p for p in NIE],
-                            print_report=False)
+    ignore = WEG + [g.rsplit(" (", 1)[0] for g in gesperrt] + ["**/" + p for p in NIE]
+    if hasattr(api, "upload_large_folder"):          # huggingface_hub < 2
+        api.upload_large_folder(repo_id=a.repo, repo_type="dataset", folder_path=ROOT, print_report=False,
+                                allow_patterns=[o.rstrip("/") + "/**" for o in a.ordner], ignore_patterns=ignore)
+    else:                                             # ab 2.x: upload_folder teilt große Ordner selbst auf, setzt fort
+        for o in a.ordner:
+            o = o.rstrip("/")
+            print(f"lade {o} …", flush=True)
+            ign = [p[len(o) + 1:] if p.startswith(o + "/") else p for p in ignore]
+            api.upload_folder(repo_id=a.repo, repo_type="dataset", folder_path=os.path.join(ROOT, o), path_in_repo=o,
+                              ignore_patterns=ign, commit_message=f"Sicherung {o}")
     print(f"gesichert in {a.repo}: {', '.join(a.ordner)}")
 
 
