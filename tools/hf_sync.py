@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ORDNER = ["data", "results"]
 NIE = ["*token*", "*secret*", "*credential*", "*password*", "*passwort*", "*.env", ".env*", "*.key", "*.pem", "*.p12",
        ".netrc", "*apikey*", "*api_key*", "*.cdsapirc*", "*auth*.json"]
-WEG = ["*/.DS_Store", "*/__pycache__/*", "*.pyc", "*/.ipynb_checkpoints/*", "*/.cache/*", "*.tmp", "*.part"]
+WEG = [".DS_Store", "**/.DS_Store", "*/.DS_Store", "*/__pycache__/*", "*.pyc", "*/.ipynb_checkpoints/*", "*/.cache/*", "*.tmp", "*.part"]
 VERDACHT = re.compile(rb"client_secret|refresh_token|access_token|api[_-]?key|password|passwd|BEGIN (RSA |EC )?PRIVATE", re.I)
 
 
