@@ -274,6 +274,17 @@ def main():
     for c in ("realtime", "format", "anemometer"):
         if c not in R:
             R[c] = None
+    try:                                   # Live-Seite nur für Stationen, die nicht in den ilmeteo-Abzügen sind
+        sys.path.insert(0, os.path.join(ROOT, "tools"))
+        import ilmeteo_cml as IL
+        liste = IL.dateien()
+        ilm = next(d for d in (IL.lesen(n) for n in reversed(liste)) if d is not None)
+        ilm_namen = {re.sub(r"\W", "", n.lower()) for n in ilm.name}
+        doppelt = R.format.eq("seite") & R.name.map(lambda n: re.sub(r"\W", "", re.split(r" loc\.", n)[0].lower()) in ilm_namen)
+        R.loc[doppelt, "format"] = "ilmeteo"
+        print("Live-Seite weggelassen (in ilmeteo):", ", ".join(R[doppelt].name))
+    except Exception as e:
+        print("ilmeteo-Abgleich nicht möglich:", str(e)[:120])
     sel = R[R.realtime.notna() & R.format.isin(["cml43", "pruefen", "seite"])]
     if not a.alle:
         sel = sel[(sel.km_see <= a.max_km) & sel.anemometer.fillna(True).astype(bool)]
