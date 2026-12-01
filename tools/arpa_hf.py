@@ -18,7 +18,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "training"))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import download_arpa as A  # noqa: E402
-from cml_logger import Ziel  # noqa: E402
+from cml_logger import Ziel, tagespfad  # noqa: E402
 
 BBOX = (8.95, 45.40, 9.95, 46.45)
 ART = ("velocit", "direzione", "temperatura", "umidit", "radiazione", "precipitazione", "pressione", "neve")
@@ -58,7 +58,7 @@ def main():
     if a.historie:
         files = sorted(glob.glob(os.path.join(a.historie, "*.csv")))
         for i in range(0, len(files), 100):              # in Paketen, damit ein Commit nicht zu groß wird
-            ziel.schreiben({f"arpa_historie/{os.path.basename(f)}": pd.read_csv(f, dtype=str) for f in files[i:i + 100]},
+            ziel.schreiben({f"arpa/historie/{os.path.basename(f)}": pd.read_csv(f, dtype=str) for f in files[i:i + 100]},
                            f"ARPA Historie {i + 1}–{min(i + 100, len(files))} von {len(files)}")
             print(f"{min(i + 100, len(files))}/{len(files)} hochgeladen", flush=True)
         return
@@ -70,7 +70,7 @@ def main():
         return
     out = {"arpa/sensoren.csv": S}
     for tag, g in D.groupby(D.data.str[:10]):
-        pfad = f"arpa/{tag[:7]}/{tag}.csv"
+        pfad = tagespfad("arpa", tag)
         alt = ziel.lesen(pfad)
         M = pd.concat([alt, g], ignore_index=True) if alt is not None else g
         M = M.drop_duplicates(["idsensore", "data", "idoperatore"], keep="last").sort_values(["data", "idsensore"])

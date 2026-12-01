@@ -16,7 +16,7 @@ import pandas as pd
 import requests
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from cml_logger import Ziel, UA  # noqa: E402
+from cml_logger import Ziel, UA, tagespfad  # noqa: E402
 
 QUELLE = "https://data-cdn.ilmeteo.it/data/observed_data/sources/centro_meteo_lombardo/"
 BBOX = (9.00, 45.78, 9.50, 46.25)                     # lon_min, lat_min, lon_max, lat_max: Comer See + Pian di Spagna
@@ -100,7 +100,7 @@ def main():
     ziel = Ziel(a.lokal)
     out = {}
     for tag, g in D.groupby(zeit_tag):
-        pfad = f"ilmeteo/{tag[:7]}/{tag}.csv"
+        pfad = tagespfad("ilmeteo", tag)
         alt = ziel.lesen(pfad)
         A = pd.concat([alt, g], ignore_index=True) if alt is not None else g
         A = A.drop_duplicates([c for c in (sid, zeit) if c] or None, keep="first")

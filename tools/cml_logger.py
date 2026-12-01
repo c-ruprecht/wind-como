@@ -29,6 +29,11 @@ UA = {"User-Agent": "wind-como station archive (github.com/c-ruprecht/wind-como)
 SPALTEN = ["key", "quelle", "time_utc", "zeit_lokal", "abgerufen_utc"] + [n for _, n, _ in C.FELDER] + ["wind_kn", "wind_max_kn", "wind_10min_kn", "roh"]
 
 
+def tagespfad(quelle, tag):
+    """einheitlich im Dataset: <quelle>/<JJJJ>/<MM>/<JJJJ-MM-TT>.csv"""
+    return f"{quelle}/{tag[:4]}/{tag[5:7]}/{tag}.csv"
+
+
 def stationen():
     S = pd.read_csv(LISTE) if os.path.exists(LISTE) else NOTFALL
     return S[S.realtime.notna()].drop_duplicates("key")
@@ -119,17 +124,17 @@ def speichern(ziel, rows, S):
     N["tag"] = N.time_utc.str[:10]
     dateien = {}
     for tag, g in N.groupby("tag"):
-        pfad = f"daten/{tag[:7]}/{tag}.csv"
+        pfad = tagespfad("cml", tag)
         alt = ziel.lesen(pfad)
         D = pd.concat([alt, g.drop(columns="tag")], ignore_index=True) if alt is not None else g.drop(columns="tag")
         D = D.drop_duplicates(["key", "time_utc"], keep="first").sort_values(["time_utc", "key"])
         werte = [c for c in D.columns if c not in ("time_utc", "zeit_lokal", "abgerufen_utc", "roh")]
         s = D.quelle == "seite"                            # Live-Seite ohne Messzeit: nur Zeilen mit geänderten Werten
         dateien[pfad] = pd.concat([D[~s], D[s].drop_duplicates(werte, keep="first")]).sort_values(["time_utc", "key"])
-    if ziel.lesen("stationen.csv") is None or os.path.exists(LISTE):
-        dateien["stationen.csv"] = S
+    if ziel.lesen("cml/stationen.csv") is None or os.path.exists(LISTE):
+        dateien["cml/stationen.csv"] = S
     ziel.schreiben(dateien, f"{len(rows)} Messungen {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
-    print(f"{len(rows)} Messungen gespeichert:", ", ".join(k for k in dateien if k.startswith("daten")))
+    print(f"{len(rows)} Messungen gespeichert:", ", ".join(k for k in dateien if k.startswith("cml/2")))
 
 
 def main():

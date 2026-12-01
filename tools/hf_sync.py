@@ -1,4 +1,4 @@
-"""Lokale Daten und Trainingsergebnisse ins private HF-Dataset sichern (data/ und results/ -> gleiche Pfade im Dataset).
+"""Lokale Daten und Trainingsergebnisse ins private HF-Dataset sichern (data/ und results/ -> backup/data, backup/results).
 
 Überträgt nur Neues/Geändertes, setzt nach Abbruch fort (upload_large_folder), löscht im Dataset nichts.
 Dateien, die nach Zugangsdaten aussehen (Name oder Inhalt), werden nie hochgeladen – sie werden aufgelistet.
@@ -64,16 +64,12 @@ def main():
     from huggingface_hub import HfApi
     api = HfApi(token=os.environ.get("HF_TOKEN"))
     ignore = WEG + [g.rsplit(" (", 1)[0] for g in gesperrt] + ["**/" + p for p in NIE]
-    if hasattr(api, "upload_large_folder"):          # huggingface_hub < 2
-        api.upload_large_folder(repo_id=a.repo, repo_type="dataset", folder_path=ROOT, print_report=False,
-                                allow_patterns=[o.rstrip("/") + "/**" for o in a.ordner], ignore_patterns=ignore)
-    else:                                             # ab 2.x: upload_folder teilt große Ordner selbst auf, setzt fort
-        for o in a.ordner:
-            o = o.rstrip("/")
-            print(f"lade {o} …", flush=True)
-            ign = [p[len(o) + 1:] if p.startswith(o + "/") else p for p in ignore]
-            api.upload_folder(repo_id=a.repo, repo_type="dataset", folder_path=os.path.join(ROOT, o), path_in_repo=o,
-                              ignore_patterns=ign, commit_message=f"Sicherung {o}")
+    for o in a.ordner:                                # huggingface_hub >= 2: teilt große Ordner selbst auf, setzt fort
+        o = o.rstrip("/")
+        print(f"lade {o} -> backup/{o} …", flush=True)
+        ign = [p[len(o) + 1:] if p.startswith(o + "/") else p for p in ignore]
+        api.upload_folder(repo_id=a.repo, repo_type="dataset", folder_path=os.path.join(ROOT, o), path_in_repo=f"backup/{o}",
+                          ignore_patterns=ign, commit_message=f"Sicherung {o}")
     print(f"gesichert in {a.repo}: {', '.join(a.ordner)}")
 
 
