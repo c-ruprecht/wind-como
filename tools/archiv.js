@@ -32,7 +32,7 @@ const ARPA = "https://www.dati.lombardia.it/resource/647i-nhxk.json";
 const readJSON = f => JSON.parse(fs.readFileSync(path.join(APP, "model", f), "utf8"));
 const sha = s => crypto.createHash("sha1").update(s).digest("hex").slice(0, 10);
 
-async function fetchJSON(url, tries = 3) {
+async function fetchJSON(url, tries = 6) {
   for (let i = 0; ; i++) {
     try {
       const r = await fetch(url, { signal: AbortSignal.timeout(60000) });
@@ -41,7 +41,7 @@ async function fetchJSON(url, tries = 3) {
       return b;
     } catch (e) {
       if (i >= tries - 1) throw e;
-      await new Promise(r => setTimeout(r, 10000 * (i + 1)));
+      await new Promise(r => setTimeout(r, 20000 * (i + 1)));   // Open-Meteo „overloaded“: bis ~5 min warten
     }
   }
 }
