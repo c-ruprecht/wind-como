@@ -36,7 +36,10 @@ def dateien(ordner="scraping_files/"):
 
 
 def lesen(name, ordner="scraping_files/"):
+    """None, wenn der Abzug schon gelöscht ist (ilmeteo behält nur ein paar Stunden)"""
     r = requests.get(QUELLE + ordner + name, timeout=60, headers=UA)
+    if r.status_code == 404:
+        return None
     r.raise_for_status()
     df = pd.read_parquet(io.BytesIO(r.content))
     df["abzug"] = name
@@ -61,6 +64,8 @@ def main():
     print(f"{len(liste)} Abzüge: {liste[0] if liste else ''} … {liste[-1] if liste else ''}", flush=True)
     if a.zeige:
         df = lesen(liste[-1])
+        if df is None:
+            sys.exit("neuester Abzug nicht abrufbar")
         print("\nSpalten:", list(df.columns), "\nZeilen gesamt:", len(df))
         S = am_see(df)
         nm = spalte(S, "name", "nome")
@@ -68,7 +73,9 @@ def main():
         print(f"\n{len(S)} Stationen am See:\n", S.sort_values(nm).to_string(max_rows=80) if nm else S.head(40))
         return
     if a.abdeckung:
-        A = pd.concat([am_see(lesen(n)) for n in liste], ignore_index=True)
+        teile = [lesen(n) for n in liste]
+        print(f"{sum(t is None for t in teile)} Abzüge schon gelöscht")
+        A = pd.concat([am_see(t) for t in teile if t is not None], ignore_index=True)
         A["datetime"] = pd.to_datetime(A["datetime"], utc=True)
         T = A.groupby(["id", "name"]).agg(abzuege=("abzug", "nunique"), messzeiten=("datetime", "nunique"),
                                           erste=("datetime", "min"), letzte=("datetime", "max"),
@@ -79,7 +86,9 @@ def main():
     teile = []
     for n in liste:
         try:
-            teile.append(am_see(lesen(n)))
+            t = lesen(n)
+            if t is not None:
+                teile.append(am_see(t))
         except Exception as e:
             print("übersprungen", n, str(e)[:120])
     if not teile:
