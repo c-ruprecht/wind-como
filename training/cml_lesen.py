@@ -117,6 +117,54 @@ def vergleich(parsed, seite):
     return (ok / n if n else None), abw
 
 
+
+# ---------- Stationen ohne öffentliche Datei: Werte aus der Live-Seite moduli/stazioni.php?<key> ----------
+Z = r"(\d{1,2}:\d{2}|--:--)"
+N = r"(-?\d+(?:[.,]\d+)?)"
+
+
+def parse_seite(text, jetzt=None):
+    """Text der Live-Seite -> Tageswerte + 10-min-Mittel. Ohne Stationszeit: time_utc = Abrufzeit (Minute).
+    Aktuelle Temperatur, Wind jetzt und Richtung stehen nicht als Text auf der Seite."""
+    t = re.sub(r"\s+", " ", text)
+    if "Media 10 min" not in t:
+        raise ValueError("keine Live-Seite")
+    o = {}
+    zeit = lambda z: None if z == "--:--" else z.zfill(5)
+    temps = re.findall(rf"(Max|Min): {N}°C {Z}", t)          # Max T, Max Td, Min T, Min Td (Reihenfolge der Seite)
+    for (mm, v, z), name in zip(temps, ["temp_max_c", "taupunkt_max_c", "temp_min_c", "taupunkt_min_c"]):
+        o[name], o[name.replace("_c", "_zeit")] = num(v), zeit(z)
+    rh = re.findall(rf"(Max|Min): {N}% {Z}", t)
+    for (mm, v, z), name in zip(rh, ["rh_max", "rh_min"]):
+        o[name], o[name + "_zeit"] = num(v), zeit(z)
+    m = re.search(rf"Max: {N} km/h {Z}", t)
+    if m:
+        o["wind_max_kmh"], o["wind_max_zeit"] = num(m.group(1)), zeit(m.group(2))
+    m = re.search(rf"Media 10 min: {N} km/h", t)
+    if m:
+        o["wind_10min_kmh"] = num(m.group(1))
+    m = re.search(rf"WindChill: {N}°C {N}°C {Z}", t)
+    if m:
+        o["windchill_c"], o["windchill_min_c"], o["windchill_min_zeit"] = num(m.group(1)), num(m.group(2)), zeit(m.group(3))
+    for mm, name in (("Max", "druck_max"), ("Min", "druck_min")):
+        m = re.search(rf"{mm}: {N} hPa {Z}", t)
+        if m:
+            o[name + "_hpa"], o[name + "_zeit"] = num(m.group(1)), zeit(m.group(2))
+    for pat, name in ((rf"Precip\. mese: {N} mm", "regen_monat_mm"), (rf"Precip\. anno: {N} mm", "regen_jahr_mm"),
+                      (rf"Max ultim'ora: {N} mm/h", "regen_rate_max_1h")):
+        m = re.search(pat, t)
+        if m:
+            o[name] = num(m.group(1))
+    m = re.search(rf"Max: {N} mm/h {Z}", t)
+    if m:
+        o["regen_rate_max_tag"], o["regen_rate_max_zeit"] = num(m.group(1)), zeit(m.group(2))
+    jetzt = (jetzt or datetime.now(timezone.utc)).replace(second=0, microsecond=0)
+    o["time_utc"] = jetzt.strftime("%Y-%m-%dT%H:%M:%SZ")
+    o["zeit_lokal"] = jetzt.astimezone(ROME).strftime("%Y-%m-%d %H:%M")
+    for k in ("wind_max_kmh", "wind_10min_kmh"):
+        o[k.replace("_kmh", "_kn")] = None if o.get(k) is None else round(o[k] * KMH2KN, 1)
+    return o
+
 if __name__ == "__main__":
     src = sys.argv[1] if len(sys.argv) > 1 else "http://rete.centrometeolombardo.com/Como/geralario/public/realtime.txt"
     if src.startswith("http"):

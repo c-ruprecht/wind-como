@@ -12,7 +12,7 @@ Das Dataset wird beim ersten Lauf privat angelegt.
   python tools/cml_logger.py --minuten 12 --takt 150
   python tools/cml_logger.py --lokal /tmp/archiv --minuten 0      # ohne HF, nur ein Durchgang, Dateien lokal
 """
-import argparse, io, os, sys, time
+import argparse, io, os, re, sys, time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 
@@ -26,7 +26,7 @@ import cml_lesen as C  # noqa: E402
 LISTE = os.path.join(ROOT, "stationen", "cml_stationen.csv")
 NOTFALL = pd.DataFrame([dict(key="geralario", name="Gera Lario", realtime="http://rete.centrometeolombardo.com/Como/geralario/public/realtime.txt")])
 UA = {"User-Agent": "wind-como station archive (github.com/c-ruprecht/wind-como)"}
-SPALTEN = ["key", "time_utc", "zeit_lokal", "abgerufen_utc"] + [n for _, n, _ in C.FELDER] + ["wind_kn", "wind_max_kn", "wind_10min_kn", "roh"]
+SPALTEN = ["key", "quelle", "time_utc", "zeit_lokal", "abgerufen_utc"] + [n for _, n, _ in C.FELDER] + ["wind_kn", "wind_max_kn", "wind_10min_kn", "roh"]
 
 
 def stationen():
@@ -35,15 +35,23 @@ def stationen():
 
 
 def abruf(row):
+    seite = getattr(row, "format", "") == "seite"
     try:
         r = requests.get(row.realtime, timeout=20, headers=UA)
         if r.status_code != 200:
             return None
-        p = C.parse(r.text)
+        if seite:                                            # nur Live-Seite: Text ohne HTML, Zeit = Abrufzeit
+            txt = re.sub(r"<script.*?</script>|<style.*?</style>", " ", r.text, flags=re.S | re.I)
+            txt = re.sub(r"<[^>]+>", "\n", txt).replace("&deg;", "°").replace("&nbsp;", " ").replace("&#39;", "'")
+            p = C.parse_seite(txt)
+            roh = re.sub(r"\s*\n\s*", "|", txt).strip("|")
+        else:
+            p = C.parse(r.text)
+            roh = "|".join(C.zeilen(r.text)).strip("|")
     except Exception:
         return None
-    p.update(key=row.key, abgerufen_utc=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-             roh="|".join(C.zeilen(r.text)).strip("|"))
+    p.update(key=row.key, quelle="seite" if seite else "datei", roh=roh,
+             abgerufen_utc=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     return p
 
 

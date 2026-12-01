@@ -216,6 +216,11 @@ def pruefe(rec):
     if not rt:
         m = re.search(r"ORDNER: (.*)", seite)
         rec["ordner"] = m.group(1) if m else ""
+        try:                                   # keine öffentliche Datei: Werte direkt von der Live-Seite
+            p = C.parse_seite(seite)
+            rec.update(realtime=BASE + f"moduli/stazioni.php?{key}", format="seite", wind_10min_kn=p.get("wind_10min_kn"))
+        except ValueError:
+            pass
         return rec
     if "FORMAT: clientraw" in seite:
         rec["format"] = "clientraw"
@@ -269,13 +274,14 @@ def main():
     for c in ("realtime", "format", "anemometer"):
         if c not in R:
             R[c] = None
-    sel = R[R.realtime.notna() & R.format.isin(["cml43", "pruefen"])]
+    sel = R[R.realtime.notna() & R.format.isin(["cml43", "pruefen", "seite"])]
     if not a.alle:
         sel = sel[(sel.km_see <= a.max_km) & sel.anemometer.fillna(True).astype(bool)]
     cols = ["key", "name", "comune", "provinz", "lat", "lon", "km_see", "hoehe_m", "installation", "geraet", "typ", "seit",
             "format", "passt", "realtime", "seite"]
     os.makedirs(os.path.join(ROOT, "stationen"), exist_ok=True)
     sel.reindex(columns=cols).sort_values("km_see").to_csv(os.path.join(ROOT, "stationen", "cml_stationen.csv"), index=False)
+    print("nur Live-Seite (10-min-Mittel und Tageswerte, keine Richtung):", ", ".join(R[R.format == "seite"].key))
     ohne = R[R.key.notna() & R.realtime.isna()]
     if len(ohne):
         print("ohne Datei (Ordner aus der Live-Seite):", "; ".join(f"{k} [{o}]" for k, o in zip(ohne.key, ohne.get("ordner", ""))))
