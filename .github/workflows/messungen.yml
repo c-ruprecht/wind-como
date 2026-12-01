@@ -7,6 +7,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 concurrency:
   group: messungen
   cancel-in-progress: false
@@ -44,3 +45,8 @@ jobs:
             fi
             sleep 900
           done
+      - name: Nächsten Lauf anstoßen (Kette; stoppen = Workflow deaktivieren)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run messungen.yml --ref main
