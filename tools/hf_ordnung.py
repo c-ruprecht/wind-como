@@ -27,6 +27,7 @@ Privates Archiv für die Breva-Vorhersage (github.com/c-ruprecht/wind-como). Neu
 | `cml/<Jahr>/<Monat>/<Tag>.csv` | Centro Meteo Lombardo direkt: Gera Lario, Lenno (realtime.txt, alle 43 Felder), Pian di Spagna (Live-Seite, ohne Richtung) | 2–3 min |
 | `ilmeteo/<Jahr>/<Monat>/<Tag>.csv` | alle CML-Stationen am See über die Abzüge von ilmeteo.it (Wind in km/h, Richtung, Temperatur, Druck …), Zeiten UTC | ~15 min |
 | `arpa/<Jahr>/<Monat>/<Tag>.csv` | ARPA Lombardia rund um den See, 10-min-Werte (Zeit UTC+1 wie bei ARPA); `arpa/sensoren.csv` erklärt die Sensor-IDs; `arpa/historie/` ältere Jahre | täglich |
+| `ensemble/<Jahr>/<Monat>/` | ECMWF-Ensemble roh: 51 Mitglieder × Modellpunkte der App × 8 Tage stündlich (parquet); `ensemble/letzter.csv` listet die Abrufe | je neuem Lauf |
 | `backup/` | Sicherung der lokalen Daten (`data/`) und Trainingsergebnisse (`results/`) | von Hand |
 
 Daten: © Centro Meteorologico Lombardo (nicht weitergeben), ARPA Lombardia (offene Daten, IODL 2.0).

@@ -1,6 +1,7 @@
 # Stationsarchiv im privaten Hugging Face Dataset (HF_TOKEN, Variable HF_REPO).
 # GitHub startet geplante Läufe oft nur ein paar Mal am Tag. Darum läuft jeder Lauf ~5¾ h am Stück:
-# alle 2,5 min CML direkt (Gera Lario, Lenno, Pian di Spagna), alle ~15 min Commit + ilmeteo-Abzüge.
+# alle 2,5 min CML direkt (Gera Lario, Lenno, Pian di Spagna), alle ~15 min Commit + ilmeteo-Abzüge,
+# alle 2 h die Rohwerte des ECMWF-Ensembles (nur wenn ein neuer Lauf da ist).
 # Stündlich angestoßen; solange ein Lauf aktiv ist, wartet der nächste (concurrency) -> lückenlos.
 name: Stationsarchiv (Hugging Face)
 on:
@@ -32,4 +33,5 @@ jobs:
           while [ $SECONDS -lt $ende ]; do
             python tools/cml_logger.py --minuten 14 --takt 150 || sleep 60
             python tools/ilmeteo_cml.py || true
+            python tools/ensemble_roh.py --abstand 120 || true
           done
