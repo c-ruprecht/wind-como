@@ -55,6 +55,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--zeige", action="store_true")
     ap.add_argument("--lokal")
+    ap.add_argument("--abdeckung", action="store_true", help="alle Abzüge des Tages: wie oft ist jede Seestation dabei")
     a = ap.parse_args()
     liste = dateien()
     print(f"{len(liste)} Abzüge: {liste[0] if liste else ''} … {liste[-1] if liste else ''}", flush=True)
@@ -65,6 +66,15 @@ def main():
         nm = spalte(S, "name", "nome")
         pd.set_option("display.width", 250, "display.max_columns", 40)
         print(f"\n{len(S)} Stationen am See:\n", S.sort_values(nm).to_string(max_rows=80) if nm else S.head(40))
+        return
+    if a.abdeckung:
+        A = pd.concat([am_see(lesen(n)) for n in liste], ignore_index=True)
+        A["datetime"] = pd.to_datetime(A["datetime"], utc=True)
+        T = A.groupby(["id", "name"]).agg(abzuege=("abzug", "nunique"), messzeiten=("datetime", "nunique"),
+                                          erste=("datetime", "min"), letzte=("datetime", "max"),
+                                          wind_max=("wind_speed", "max"), wind_werte=("wind_speed", lambda x: sorted(set(x.dropna()))[:8]))
+        pd.set_option("display.width", 250, "display.max_colwidth", 60)
+        print(f"{len(liste)} Abzüge, {len(T)} Seestationen\n", T.sort_values("abzuege").to_string())
         return
     teile = []
     for n in liste:
