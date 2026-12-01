@@ -39,9 +39,11 @@ const MODEL_POINTS = {
 const MODEL_VARS = ["temperature_2m", "dew_point_2m", "pressure_msl", "shortwave_radiation", "cloud_cover", "precipitation",
   "wind_speed_10m", "wind_direction_10m"];
 
-/* Fremde Stationen am See (Weather Underground). Ihre Werte holt die GitHub Action tools/messungen.js alle 15 min mit
-   einem API-Schlüssel (Secret WU_API_KEY) und legt sie im Branch „archiv“ ab; die App liest nur stationen/live.json. */
+/* Fremde Stationen am See. Ihre Werte holt die GitHub Action tools/messungen.js alle 15 min und legt sie im Branch
+   „archiv“ ab; die App liest nur stationen/live.json (http-Quellen und API-Schlüssel bleiben so aus der App heraus).
+   quelle: "cml" = Centro Meteo Lombardo, realtime.txt (Zeilenformat siehe tools/messungen.js), frei zugänglich
+           "wu"  = Weather Underground, braucht das Secret WU_API_KEY (nur mit eigener hochladender Station) */
 const EXTERN = [
-  { id: "IGERAL122", quelle: "wu", name: "Gera Lario", note: "windsurf centre, lakefront (Weather Underground)",
-    lat: 46.169, lon: 9.360, sektor: [100, 200] }
+  { id: "cml_geralario", quelle: "cml", url: "http://rete.centrometeolombardo.com/Como/geralario/public/realtime.txt",
+    name: "Gera Lario", note: "lakefront, 201 m (Centro Meteo Lombardo)", lat: 46.169, lon: 9.360, sektor: [100, 200] }
 ];

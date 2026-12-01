@@ -1,5 +1,5 @@
-# Fremde Stationen (Weather Underground) alle 15 min tagsüber archivieren und für die App bereitstellen (Branch „archiv“).
-# Braucht das Secret WU_API_KEY (Settings → Secrets and variables → Actions). Ohne Schlüssel endet der Lauf ohne Änderung.
+# Fremde Stationen alle 15 min tagsüber archivieren und für die App bereitstellen (Branch „archiv“).
+# Centro Meteo Lombardo (realtime.txt) ist frei; Weather-Underground-Stationen nur mit dem Secret WU_API_KEY.
 name: Messungen archivieren
 on:
   schedule:

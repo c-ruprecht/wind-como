@@ -176,7 +176,7 @@ async function fetchExtern() {
     const x = j?.stationen?.[st.id]; if (!x?.letzte) continue;
     const t = new Date(x.letzte.t);
     if (Date.now() - t > 3 * 3600e3) continue;                     // älter als 3 h: nicht als live zeigen
-    out[st.id] = { time: t, kn: x.letzte.kn, gust: x.letzte.boe, dir: x.letzte.dir,
+    out[st.id] = { time: t, kn: x.letzte.kn, gust: x.letzte.boe, akt: x.letzte.akt, dir: x.letzte.dir,
       series: x.serie.filter(p => Date.now() - Date.parse(p.t) <= 6 * 3600e3).map(p => ({ t: Date.parse(p.t), kn: p.kn })) };
   }
   return out;
@@ -418,7 +418,7 @@ function drawNow() {
   const ext = (typeof EXTERN === "undefined" ? [] : EXTERN).filter(st => state.extern[st.id]).map(st => {
     const o = state.extern[st.id], breva = o.dir != null && inSec(o.dir, st.sektor) && o.kn >= 2;
     return `<li>${o.dir != null ? arrow(o.dir) : '<span class="arrow"></span>'}<span><b>${st.name}</b> <small>${st.note}</small></span>
-      <span><b>${Math.round(o.kn)} kn</b>${o.gust != null ? ` gusts ${Math.round(o.gust)}` : ""} ${compass(o.dir)} <small>${fmtTime(o.time)}${breva ? " · Breva direction" : ""}</small></span>
+      <span><b>${Math.round(o.kn)} kn</b>${o.gust != null ? ` gusts ${Math.round(o.gust)}` : o.akt != null ? ` <small>(10-min mean; now ${Math.round(o.akt)})</small>` : ""} ${compass(o.dir)} <small>${fmtTime(o.time)}${breva ? " · Breva direction" : ""}</small></span>
       ${spark(o.series)}</li>`;
   }).join("");
   const H = heute();
