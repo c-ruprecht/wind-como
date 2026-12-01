@@ -18,9 +18,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q pandas requests huggingface_hub
+      - run: pip install -q pandas pyarrow requests huggingface_hub
       - name: Abfragen und speichern
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           HF_REPO: ${{ vars.HF_REPO }}
         run: python tools/cml_logger.py --minuten 13 --takt 150
+      - name: ilmeteo-Abzüge (alle CML-Stationen am See, ~15 min, mit Richtung)
+        if: always()
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_REPO: ${{ vars.HF_REPO }}
+        run: python tools/ilmeteo_cml.py
