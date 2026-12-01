@@ -103,22 +103,44 @@ def station_key(page_url):
     return m.group(1) if m else None
 
 
-def realtime_url(key):
-    """aus der Live-Seite den Datenordner lesen und realtime.txt suchen; -> (url, seitentext) oder (None, text)"""
+DATEIEN = ["public/realtime.txt", "realtime.txt", "public/Realtime.txt", "dati/realtime.txt", "public/clientraw.txt",
+           "clientraw.txt", "public/realtimegauges.txt", "realtimegauges.txt"]
+
+
+def ordner_und_refs(html):
+    ordner = sorted(set(m.lower() for m in re.findall(
+        r"(https?://rete\.centrometeolombardo\.com/[^\"'?\s]+?/)(?:immagini|public|grafici|img|dati)/", html, re.I)))
+    refs = sorted(set(re.findall(r"""(?:src|href|url|load|get|open)\s*[=(]\s*["']([^"']+\.(?:txt|php|js|json|xml|htm)[^"']*)""", html, re.I)))
+    return ordner, refs
+
+
+def realtime_url(key, zeigen=False):
+    """aus der Live-Seite den Datenordner lesen und die Datei suchen; -> (url, seitentext) oder (None, text)"""
     r = get(BASE + f"moduli/stazioni.php?{key}")
     if r is None:
         return None, ""
     text = BeautifulSoup(r.text, "html.parser").get_text("\n", strip=True)
-    ordner = sorted(set(re.findall(r"(https?://rete\.centrometeolombardo\.com/[^\"'?\s]+?/)(?:immagini|public|grafici|img)/", r.text, re.I)))
-    kand = []
+    ordner, refs = ordner_und_refs(r.text)
+    if not ordner:
+        ordner = [f"http://rete.centrometeolombardo.com/{p}/{key.lower()}/" for p in ("Como", "Lecco", "Sondrio")]
+    if zeigen:
+        print("Ordner:", ordner, "\nVerweise in der Live-Seite:", *refs, sep="\n  ")
     for o in ordner:
-        kand += [o + "public/realtime.txt", o + "realtime.txt"]
-    for prov in ("Como", "Lecco", "Sondrio"):        # Notlösung, falls kein Bild-Pfad
-        kand.append(f"http://rete.centrometeolombardo.com/{prov}/{key}/public/realtime.txt")
-    for u in dict.fromkeys(kand):
-        x = get(u)
-        if x is not None and re.match(r"\s*\d{2}/\d{2}/\d{2}", x.text):
-            return u, text
+        for d in DATEIEN:
+            u = o + d
+            try:
+                x = S.get(u, timeout=15)
+            except requests.RequestException as e:
+                x = None
+                if zeigen:
+                    print(f"  {u}: Fehler {e.__class__.__name__}")
+            if zeigen and x is not None:
+                print(f"  {u}: {x.status_code}  {x.text[:60]!r}")
+            if x is not None and x.status_code == 200 and re.match(r"\s*\d{2}/\d{2}/\d{2}", x.text):
+                if not zeigen:
+                    return u, text
+            elif x is not None and x.status_code == 200 and x.text.startswith("12345") and not zeigen:
+                return u, text + "\nFORMAT: clientraw"
     return None, text + "\nORDNER: " + " ".join(ordner)
 
 
@@ -195,10 +217,13 @@ def pruefe(rec):
         m = re.search(r"ORDNER: (.*)", seite)
         rec["ordner"] = m.group(1) if m else ""
         return rec
+    if "FORMAT: clientraw" in seite:
+        rec["format"] = "clientraw"
+        return rec
     try:
         p = C.parse(get(rt).text)
         q, abw = C.vergleich(p, C.seite_werte(seite))
-        rec.update(zeilen=p["zeilen"], letzte_zeit=p["zeit_lokal"], wind_10min_kn=p["wind_10min_kn"], dir=p["dir"],
+        rec.update(realtime=rt, zeilen=p["zeilen"], letzte_zeit=p["zeit_lokal"], wind_10min_kn=p["wind_10min_kn"], dir=p["dir"],
                    passt=None if q is None else round(q, 2), abweichungen="; ".join(abw),
                    format="cml43" if q is None or q >= 0.7 else "pruefen")
     except Exception as e:
@@ -212,7 +237,12 @@ def main():
     ap.add_argument("--max-km", type=float, default=6.0, help="höchstens so weit von der See-Mittellinie (Ort)")
     ap.add_argument("--alle", action="store_true", help="auch Stationen ohne Windmessung / weiter weg behalten")
     ap.add_argument("--jobs", type=int, default=8)
+    ap.add_argument("--zeige", help="nur diese Station (key) untersuchen: Live-Seite, Verweise, alle Kandidaten-Dateien")
     a = ap.parse_args()
+    if a.zeige:
+        rt, seite = realtime_url(a.zeige, zeigen=True)
+        print("\nText der Live-Seite:\n", seite[:1500])
+        return
     prov = provinzen([p.strip() for p in a.provinzen.split(",")])
     print("Provinzen:", prov, flush=True)
     rows = []
@@ -232,7 +262,7 @@ def main():
     with ThreadPoolExecutor(a.jobs) as ex:
         for rec in ex.map(pruefe, nah):
             print(f"  {rec['name']:34} {rec.get('key') or '–':22} {rec.get('format', 'keine Datei'):11} "
-                  f"{rec['km_see']} km  {rec.get('wind_10min_kn', '')}", flush=True)
+                  f"{rec['km_see']} km  {rec.get('letzte_zeit', '')} {rec.get('wind_10min_kn', '')}  {rec.get('realtime') or ''}", flush=True)
     R = pd.DataFrame(rows)
     os.makedirs(os.path.join(ROOT, "data", "cml"), exist_ok=True)
     R.to_csv(os.path.join(ROOT, "data", "cml", "stationen_roh.csv"), index=False)
