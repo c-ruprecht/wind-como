@@ -44,7 +44,7 @@ def abruf(row):
             txt = re.sub(r"<script.*?</script>|<style.*?</style>", " ", r.text, flags=re.S | re.I)
             txt = re.sub(r"<[^>]+>", "\n", txt).replace("&deg;", "°").replace("&nbsp;", " ").replace("&#39;", "'")
             p = C.parse_seite(txt)
-            roh = re.sub(r"\s*\n\s*", "|", txt).strip("|")
+            roh = ""                                       # Seitentext nicht speichern (groß, alles steht in den Spalten)
         else:
             p = C.parse(r.text)
             roh = "|".join(C.zeilen(r.text)).strip("|")
@@ -119,7 +119,10 @@ def speichern(ziel, rows, S):
         pfad = f"daten/{tag[:7]}/{tag}.csv"
         alt = ziel.lesen(pfad)
         D = pd.concat([alt, g.drop(columns="tag")], ignore_index=True) if alt is not None else g.drop(columns="tag")
-        dateien[pfad] = D.drop_duplicates(["key", "time_utc"], keep="first").sort_values(["time_utc", "key"])
+        D = D.drop_duplicates(["key", "time_utc"], keep="first").sort_values(["time_utc", "key"])
+        werte = [c for c in D.columns if c not in ("time_utc", "zeit_lokal", "abgerufen_utc", "roh")]
+        s = D.quelle == "seite"                            # Live-Seite ohne Messzeit: nur Zeilen mit geänderten Werten
+        dateien[pfad] = pd.concat([D[~s], D[s].drop_duplicates(werte, keep="first")]).sort_values(["time_utc", "key"])
     if ziel.lesen("stationen.csv") is None or os.path.exists(LISTE):
         dateien["stationen.csv"] = S
     ziel.schreiben(dateien, f"{len(rows)} Messungen {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC")
