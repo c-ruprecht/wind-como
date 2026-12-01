@@ -1,0 +1,26 @@
+# Alle CML-Stationen am Comer See (stationen/cml_stationen.csv) laufend in ein privates Hugging Face Dataset schreiben.
+# Jeder Lauf fragt ~13 min lang alle 2,5 min ab (die Stationen schreiben alle 2–3 min) -> fast lückenlos rund um die Uhr.
+# Secret HF_TOKEN (Schreibrecht) nötig; optional Repo-Variable HF_REPO (sonst <HF-Name>/como-wetterstationen).
+name: Stationsarchiv (Hugging Face)
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+concurrency:
+  group: cml-logger
+  cancel-in-progress: false
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q pandas requests huggingface_hub
+      - name: Abfragen und speichern
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_REPO: ${{ vars.HF_REPO }}
+        run: python tools/cml_logger.py --minuten 13 --takt 150
