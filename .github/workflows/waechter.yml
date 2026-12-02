@@ -1,0 +1,24 @@
+# Wächter: alle 30 min prüfen, ob das Archiv (Pi bzw. Logger) noch Daten liefert. Sonst Issue -> E-Mail.
+name: Wächter
+on:
+  schedule:
+    - cron: "17,47 * * * *"
+  workflow_dispatch:
+permissions:
+  issues: write
+  contents: read
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q huggingface_hub
+      - env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_REPO: ${{ vars.HF_REPO }}
+          GH_TOKEN: ${{ github.token }}
+        run: python tools/waechter.py

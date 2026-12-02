@@ -19,8 +19,10 @@ if [ ! -f "$ENVF" ]; then
   read -r -p "Dataset [cruprecht/windcomo]: " HFR </dev/tty; HFR=${HFR:-cruprecht/windcomo}
   read -r -s -p "GitHub-Token (nur Repo wind-como, Contents: Read and write; leer = Git-Archiv nicht vom Pi): " GHT </dev/tty; echo
   read -r -s -p "Weather-Underground-Key (leer lassen, wenn keiner): " WUK </dev/tty; echo
+  read -r -p "Ping-Adresse von healthchecks.io (leer lassen, wenn keine): " HCU </dev/tty
   umask 077
   printf 'HF_TOKEN=%s\nHF_REPO=%s\nGH_TOKEN=%s\nWU_API_KEY=%s\nHF_HUB_CACHE=/dev/shm/hf-cache\nPYTHONUNBUFFERED=1\n' "$HFT" "$HFR" "$GHT" "$WUK" > "$ENVF"
+  printf 'HC_URL=%s\n' "$HCU" >> "$ENVF"
 fi
 
 U=$(id -un)
@@ -87,7 +89,12 @@ OnCalendar=*:02/15
 [Install]
 WantedBy=timers.target
 EOT
+# Nach Stromausfall: Pi startet von selbst, Dienste sind „enabled“. Hängt das System, startet der Hardware-Wächter neu.
+sudo mkdir -p /etc/systemd/system.conf.d
+printf '[Manager]\nRuntimeWatchdogSec=15s\nRebootWatchdogSec=2min\n' | sudo tee /etc/systemd/system.conf.d/watchdog.conf >/dev/null
+systemctl list-unit-files NetworkManager-wait-online.service >/dev/null 2>&1 && sudo systemctl enable -q NetworkManager-wait-online.service || true
 sudo systemctl daemon-reload
+sudo systemctl daemon-reexec
 sudo systemctl enable --now wind-stationen.service wind-arpa.timer wind-vorhersage.timer wind-messungen.timer
 echo
 echo "Fertig. Prüfen mit:  bash $DIR/tools/pi/status.sh"

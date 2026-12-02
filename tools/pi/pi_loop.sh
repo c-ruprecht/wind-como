@@ -7,7 +7,12 @@ git pull -q --ff-only || true
 timeout 10m $PY tools/hf_ordnung.py || true
 while true; do
   git pull -q --ff-only || true
-  timeout 20m $PY tools/cml_logger.py --minuten 14 --takt 150 || sleep 60
+  if timeout 20m $PY tools/cml_logger.py --minuten 14 --takt 150; then
+    [ -n "${HC_URL:-}" ] && curl -fsS -m 10 --retry 3 "$HC_URL" >/dev/null || true   # Lebenszeichen an healthchecks.io
+  else
+    [ -n "${HC_URL:-}" ] && curl -fsS -m 10 "$HC_URL/fail" >/dev/null || true
+    sleep 60
+  fi
   timeout 10m $PY tools/ilmeteo_cml.py || true
   timeout 10m $PY tools/ensemble_roh.py --abstand 120 || true
 done
