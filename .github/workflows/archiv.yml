@@ -1,10 +1,9 @@
-# Archiviert mehrmals täglich, was die App vorhersagt (7-Tage- und Heute-Modell), im Branch „archiv“.
+# Notlösung zum Starten von Hand. Im Normalbetrieb archiviert der Raspberry Pi (tools/pi/archiv_branch.sh vorhersage).
+# Archiviert, was die App vorhersagt (7-Tage- und Heute-Modell), im Branch „archiv“.
 # Zeiten in UTC: nach dem ECMWF-00-UTC-Lauf (7:20, 8:20), zu den Heute-Entscheidungen (10:20, 12:20 ≈ 11/13 Uhr
 # Winterzeit, 12/14 Uhr Sommerzeit) und nach dem 12-UTC-Lauf (19:20). GitHub startet geplante Läufe oft verspätet.
 name: Vorhersagen archivieren
 on:
-  schedule:
-    - cron: "20 7,8,10,12,19 * * *"
   workflow_dispatch:
 permissions:
   contents: write

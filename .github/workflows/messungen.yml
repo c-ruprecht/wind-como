@@ -1,20 +1,18 @@
+# Notlösung zum Starten von Hand. Im Normalbetrieb holt der Raspberry Pi die Messungen alle 15 min (tools/pi/archiv_branch.sh).
 # Fremde Stationen alle 15 min tagsüber archivieren und für die App bereitstellen (Branch „archiv“).
 # Centro Meteo Lombardo (realtime.txt) ist frei; Weather-Underground-Stationen nur mit dem Secret WU_API_KEY.
 name: Messungen archivieren
 on:
-  schedule:
-    - cron: "11 * * * *"
   workflow_dispatch:
 permissions:
   contents: write
-  actions: write
 concurrency:
   group: messungen
   cancel-in-progress: false
 jobs:
   messungen:
     runs-on: ubuntu-latest
-    timeout-minutes: 355
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,23 +28,13 @@ jobs:
           else
             git worktree add --orphan -b archiv archiv-wt
           fi
-      - name: Messungen holen und speichern (alle 15 min, ~5¾ h am Stück – GitHub startet geplante Läufe selten)
+      - name: Messungen holen und speichern (einmal)
         env:
           WU_API_KEY: ${{ secrets.WU_API_KEY }}
         run: |
-          ende=$((SECONDS + 20400))
           cd archiv-wt
-          while [ $SECONDS -lt $ende ]; do
-            timeout 5m node ../tools/messungen.js . || true
-            git add -A
-            if git commit -q -m "Messungen $(date -u +%Y-%m-%dT%H:%MZ)"; then
-              git pull -q --rebase origin archiv || git rebase --abort
-              git push -q origin archiv || true
-            fi
-            sleep 900
-          done
-      - name: Nächsten Lauf anstoßen (Kette; stoppen = Workflow deaktivieren)
-        if: always()
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: for i in 1 2 3 4 5 6; do gh workflow run messungen.yml --ref main && break; sleep 60; done
+          timeout 5m node ../tools/messungen.js . || true
+          git add -A
+          git commit -q -m "Messungen $(date -u +%Y-%m-%dT%H:%MZ)" || exit 0
+          git pull -q --rebase origin archiv
+          git push -q origin archiv
