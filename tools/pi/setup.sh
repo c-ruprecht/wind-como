@@ -5,7 +5,7 @@
 set -euo pipefail
 DIR="$HOME/wind-como"; CONF="$HOME/.config/wind-como"; ENVF="$CONF/env"
 [ "$(uname -m)" = "aarch64" ] || echo "Achtung: kein 64-bit-System ($(uname -m)) – pyarrow braucht Raspberry Pi OS 64 bit."
-sudo apt-get update -qq && sudo apt-get install -y -qq git python3-venv python3-pip curl
+sudo apt-get update -qq && sudo apt-get install -y -qq git python3-venv python3-pip curl nodejs
 sudo timedatectl set-timezone Europe/Rome
 [ -d "$DIR/.git" ] && git -C "$DIR" pull -q --ff-only || git clone -q https://github.com/c-ruprecht/wind-como.git "$DIR"
 python3 -m venv "$DIR/.venv"
@@ -17,9 +17,10 @@ mkdir -p "$CONF"; chmod 700 "$CONF"
 if [ ! -f "$ENVF" ]; then
   read -r -s -p "Hugging-Face-Token (Schreibrecht auf das Dataset): " HFT </dev/tty; echo
   read -r -p "Dataset [cruprecht/windcomo]: " HFR </dev/tty; HFR=${HFR:-cruprecht/windcomo}
-  read -r -s -p "GitHub-Token zum Starten der Archiv-Workflows (leer lassen = nicht nötig): " GHT </dev/tty; echo
+  read -r -s -p "GitHub-Token (nur Repo wind-como, Contents: Read and write; leer = Git-Archiv nicht vom Pi): " GHT </dev/tty; echo
+  read -r -s -p "Weather-Underground-Key (leer lassen, wenn keiner): " WUK </dev/tty; echo
   umask 077
-  printf 'HF_TOKEN=%s\nHF_REPO=%s\nGH_TOKEN=%s\nHF_HUB_CACHE=/dev/shm/hf-cache\nPYTHONUNBUFFERED=1\n' "$HFT" "$HFR" "$GHT" > "$ENVF"
+  printf 'HF_TOKEN=%s\nHF_REPO=%s\nGH_TOKEN=%s\nWU_API_KEY=%s\nHF_HUB_CACHE=/dev/shm/hf-cache\nPYTHONUNBUFFERED=1\n' "$HFT" "$HFR" "$GHT" "$WUK" > "$ENVF"
 fi
 
 U=$(id -un)
@@ -57,31 +58,32 @@ WantedBy=timers.target
 EOT
 unit wind-vorhersage.service <<EOT
 [Unit]
-Description=wind-como Vorhersage-Archiv auf GitHub starten
+Description=wind-como Vorhersagen archivieren (Branch archiv + HF)
 [Service]
 Type=oneshot
 User=$U
 EnvironmentFile=$ENVF
-ExecStart=$DIR/tools/pi/gh_start.sh archiv.yml
+ExecStart=$DIR/tools/pi/archiv_branch.sh vorhersage
 EOT
 unit wind-vorhersage.timer <<EOT
 [Timer]
-OnCalendar=*-*-* 07,08,10,12,19:20:00
+OnCalendar=*-*-* 07,08,10,12,19:20:00 UTC
+Persistent=true
 [Install]
 WantedBy=timers.target
 EOT
 unit wind-messungen.service <<EOT
 [Unit]
-Description=wind-como Live-Messungen der App auf GitHub (neu) starten
+Description=wind-como Live-Messungen der App (Branch archiv)
 [Service]
 Type=oneshot
 User=$U
 EnvironmentFile=$ENVF
-ExecStart=$DIR/tools/pi/gh_start.sh messungen.yml
+ExecStart=$DIR/tools/pi/archiv_branch.sh messungen
 EOT
 unit wind-messungen.timer <<EOT
 [Timer]
-OnCalendar=*-*-* 00/3:05:00
+OnCalendar=*:02/15
 [Install]
 WantedBy=timers.target
 EOT
