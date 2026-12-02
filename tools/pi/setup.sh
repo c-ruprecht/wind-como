@@ -93,8 +93,25 @@ EOT
 sudo mkdir -p /etc/systemd/system.conf.d
 printf '[Manager]\nRuntimeWatchdogSec=15s\nRebootWatchdogSec=2min\n' | sudo tee /etc/systemd/system.conf.d/watchdog.conf >/dev/null
 systemctl list-unit-files NetworkManager-wait-online.service >/dev/null 2>&1 && sudo systemctl enable -q NetworkManager-wait-online.service || true
+unit wind-zustand.service <<EOT
+[Unit]
+Description=wind-como Neustart-Protokoll (HF pi/neustarts.csv)
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=$U
+EnvironmentFile=$ENVF
+ExecStart=$DIR/tools/pi/zustand.sh start
+ExecStop=$DIR/tools/pi/zustand.sh stopp
+TimeoutStartSec=10min
+[Install]
+WantedBy=multi-user.target
+EOT
+sudo usermod -aG video "$U" || true      # vcgencmd (Unterspannung, Temperatur) ohne root
 sudo systemctl daemon-reload
 sudo systemctl daemon-reexec
-sudo systemctl enable --now wind-stationen.service wind-arpa.timer wind-vorhersage.timer wind-messungen.timer
+sudo systemctl enable --now wind-zustand.service wind-stationen.service wind-arpa.timer wind-vorhersage.timer wind-messungen.timer
 echo
 echo "Fertig. Prüfen mit:  bash $DIR/tools/pi/status.sh"

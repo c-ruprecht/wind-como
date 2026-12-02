@@ -9,6 +9,7 @@ while true; do
   git pull -q --ff-only || true
   if timeout 20m $PY tools/cml_logger.py --minuten 14 --takt 150; then
     [ -n "${HC_URL:-}" ] && curl -fsS -m 10 --retry 3 "$HC_URL" >/dev/null || true   # Lebenszeichen an healthchecks.io
+    bash tools/pi/zustand.sh herzschlag || true
   else
     [ -n "${HC_URL:-}" ] && curl -fsS -m 10 "$HC_URL/fail" >/dev/null || true
     sleep 60
