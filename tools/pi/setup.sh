@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Einrichtung auf dem Raspberry Pi (Raspberry Pi OS 64 bit). Einmal ausführen, kann wiederholt werden.
+#   curl -fsSL https://raw.githubusercontent.com/c-ruprecht/wind-como/main/tools/pi/setup.sh | bash
+# Fragt nach: HF-Token (Schreibrecht auf das Dataset), Dataset-Name, optional GitHub-Token (Actions starten).
+set -euo pipefail
+DIR="$HOME/wind-como"; CONF="$HOME/.config/wind-como"; ENVF="$CONF/env"
+[ "$(uname -m)" = "aarch64" ] || echo "Achtung: kein 64-bit-System ($(uname -m)) – pyarrow braucht Raspberry Pi OS 64 bit."
+sudo apt-get update -qq && sudo apt-get install -y -qq git python3-venv python3-pip curl
+sudo timedatectl set-timezone Europe/Rome
+[ -d "$DIR/.git" ] && git -C "$DIR" pull -q --ff-only || git clone -q https://github.com/c-ruprecht/wind-como.git "$DIR"
+python3 -m venv "$DIR/.venv"
+"$DIR/.venv/bin/pip" install -q --upgrade pip
+"$DIR/.venv/bin/pip" install -q pandas numpy pyarrow requests huggingface_hub pillow beautifulsoup4
+chmod +x "$DIR/tools/pi/"*.sh
+
+mkdir -p "$CONF"; chmod 700 "$CONF"
+if [ ! -f "$ENVF" ]; then
+  read -r -s -p "Hugging-Face-Token (Schreibrecht auf das Dataset): " HFT </dev/tty; echo
+  read -r -p "Dataset [cruprecht/windcomo]: " HFR </dev/tty; HFR=${HFR:-cruprecht/windcomo}
+  read -r -s -p "GitHub-Token zum Starten der Archiv-Workflows (leer lassen = nicht nötig): " GHT </dev/tty; echo
+  umask 077
+  printf 'HF_TOKEN=%s\nHF_REPO=%s\nGH_TOKEN=%s\nHF_HUB_CACHE=/dev/shm/hf-cache\nPYTHONUNBUFFERED=1\n' "$HFT" "$HFR" "$GHT" > "$ENVF"
+fi
+
+U=$(id -un)
+unit() { sudo tee "/etc/systemd/system/$1" >/dev/null; }
+unit wind-stationen.service <<EOT
+[Unit]
+Description=wind-como Stationsarchiv (CML, ilmeteo, Ensemble) -> Hugging Face
+After=network-online.target
+Wants=network-online.target
+[Service]
+User=$U
+EnvironmentFile=$ENVF
+ExecStart=$DIR/tools/pi/pi_loop.sh
+Restart=always
+RestartSec=60
+[Install]
+WantedBy=multi-user.target
+EOT
+unit wind-arpa.service <<EOT
+[Unit]
+Description=wind-como ARPA-Archiv -> Hugging Face
+[Service]
+Type=oneshot
+User=$U
+EnvironmentFile=$ENVF
+WorkingDirectory=$DIR
+ExecStart=$DIR/.venv/bin/python tools/arpa_hf.py --tage 3
+EOT
+unit wind-arpa.timer <<EOT
+[Timer]
+OnCalendar=*-*-* 03:43:00
+Persistent=true
+[Install]
+WantedBy=timers.target
+EOT
+unit wind-vorhersage.service <<EOT
+[Unit]
+Description=wind-como Vorhersage-Archiv auf GitHub starten
+[Service]
+Type=oneshot
+User=$U
+EnvironmentFile=$ENVF
+ExecStart=$DIR/tools/pi/gh_start.sh archiv.yml
+EOT
+unit wind-vorhersage.timer <<EOT
+[Timer]
+OnCalendar=*-*-* 07,08,10,12,19:20:00
+[Install]
+WantedBy=timers.target
+EOT
+unit wind-messungen.service <<EOT
+[Unit]
+Description=wind-como Live-Messungen der App auf GitHub (neu) starten
+[Service]
+Type=oneshot
+User=$U
+EnvironmentFile=$ENVF
+ExecStart=$DIR/tools/pi/gh_start.sh messungen.yml
+EOT
+unit wind-messungen.timer <<EOT
+[Timer]
+OnCalendar=*-*-* 00/3:05:00
+[Install]
+WantedBy=timers.target
+EOT
+sudo systemctl daemon-reload
+sudo systemctl enable --now wind-stationen.service wind-arpa.timer wind-vorhersage.timer wind-messungen.timer
+echo
+echo "Fertig. Prüfen mit:  bash $DIR/tools/pi/status.sh"
