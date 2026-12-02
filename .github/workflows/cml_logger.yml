@@ -39,10 +39,10 @@ jobs:
             h=$(TZ=Europe/Rome date +%H); tag=$(date +%F)
             case "$h" in 07|08|10|12|19) [ -e "/tmp/a_${tag}_$h" ] || { gh workflow run archiv.yml --ref main && touch "/tmp/a_${tag}_$h"; } ;; esac
             if [ "$h" = "03" ] && [ ! -e "/tmp/arpa_$tag" ]; then gh workflow run arpa_hf.yml --ref main && touch "/tmp/arpa_$tag"; fi
-            python tools/cml_logger.py --minuten 14 --takt 150 || sleep 60
-            python tools/ilmeteo_cml.py || true
-            python tools/ensemble_roh.py --abstand 120 || true
+            timeout 20m python tools/cml_logger.py --minuten 14 --takt 150 || sleep 60
+            timeout 10m python tools/ilmeteo_cml.py || true
+            timeout 10m python tools/ensemble_roh.py --abstand 120 || true
           done
       - name: Nächsten Lauf anstoßen (Kette, statt auf GitHubs Zeitplan zu warten; stoppen = Workflow deaktivieren)
         if: always()
-        run: gh workflow run cml_logger.yml --ref main
+        run: for i in 1 2 3 4 5 6; do gh workflow run cml_logger.yml --ref main && break; sleep 60; done
