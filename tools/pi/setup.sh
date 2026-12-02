@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 # Einrichtung auf dem Raspberry Pi (Raspberry Pi OS 64 bit). Einmal ausführen, kann wiederholt werden.
 #   curl -fsSL https://raw.githubusercontent.com/c-ruprecht/wind-como/main/tools/pi/setup.sh | bash
-# Fragt nach: HF-Token (Schreibrecht auf das Dataset), Dataset-Name, optional GitHub-Token (Actions starten).
+# Fragt nach: HF-Token (Schreibrecht auf das Dataset), Dataset-Name, GitHub-Token (Contents: Read and write),
+# optional Weather-Underground-Key und healthchecks.io-Adresse.
 set -euo pipefail
 DIR="$HOME/wind-como"; CONF="$HOME/.config/wind-como"; ENVF="$CONF/env"
 [ "$(uname -m)" = "aarch64" ] || echo "Achtung: kein 64-bit-System ($(uname -m)) – pyarrow braucht Raspberry Pi OS 64 bit."
 sudo apt-get update -qq && sudo apt-get install -y -qq git python3-venv python3-pip curl nodejs
 sudo timedatectl set-timezone Europe/Rome
-[ -d "$DIR/.git" ] && git -C "$DIR" pull -q --ff-only || git clone -q https://github.com/c-ruprecht/wind-como.git "$DIR"
+if [ -d "$DIR/.git" ]; then git -C "$DIR" pull -q --ff-only || echo "git pull fehlgeschlagen – nutze vorhandenen Stand"
+else git clone -q https://github.com/c-ruprecht/wind-como.git "$DIR"; fi
 python3 -m venv "$DIR/.venv"
 "$DIR/.venv/bin/pip" install -q --upgrade pip
-"$DIR/.venv/bin/pip" install -q pandas numpy pyarrow requests huggingface_hub pillow beautifulsoup4
+"$DIR/.venv/bin/pip" install -q --prefer-binary pandas numpy pyarrow requests huggingface_hub pillow beautifulsoup4
 chmod +x "$DIR/tools/pi/"*.sh
 
 mkdir -p "$CONF"; chmod 700 "$CONF"
@@ -115,3 +117,4 @@ sudo systemctl daemon-reexec
 sudo systemctl enable --now wind-zustand.service wind-stationen.service wind-arpa.timer wind-vorhersage.timer wind-messungen.timer
 echo
 echo "Fertig. Prüfen mit:  bash $DIR/tools/pi/status.sh"
+echo "Python $("$DIR/.venv/bin/python" -V 2>&1), Node $(node -v)"
