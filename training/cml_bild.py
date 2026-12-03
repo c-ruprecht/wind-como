@@ -19,12 +19,14 @@ _T = None
 
 
 def vorlagen():
+    """Zeichenvorlagen laden. Erst vollständig aufbauen, dann zuweisen: mehrere Threads rufen das gleichzeitig auf."""
     global _T
     if _T is None:
-        _T = []
+        t_ = []
         for t in json.load(open(os.path.join(HIER, "cml_glyphen.json"))):
             bits = np.unpackbits(np.frombuffer(base64.b64decode(t["b"]), dtype=np.uint8))[: t["h"] * t["w"]]
-            _T.append((t["z"], bits.reshape(t["h"], t["w"]).astype(bool)))
+            t_.append((t["z"], bits.reshape(t["h"], t["w"]).astype(bool)))
+        _T = t_
     return _T
 
 
